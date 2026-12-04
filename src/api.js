@@ -19,17 +19,20 @@ function formatError(err) {
 }
 
 export async function getSession() {
+  if (!supabase) return { session: null }
   const { data: { session } } = await supabase.auth.getSession()
   return session
 }
 
 export async function signIn(email, password) {
+  if (!supabase) throw new ApiError('Supabase не настроен: задайте VITE_SUPABASE_URL и VITE_SUPABASE_ANON_KEY в .env', 500)
   const { data, error } = await supabase.auth.signInWithPassword({ email, password })
   if (error) throw new ApiError(error.message, 401)
   return data
 }
 
 export async function signUp(email, password, name) {
+  if (!supabase) throw new ApiError('Supabase не настроен: задайте VITE_SUPABASE_URL и VITE_SUPABASE_ANON_KEY в .env', 500)
   const { data, error } = await supabase.auth.signUp({
     email,
     password,
@@ -40,10 +43,11 @@ export async function signUp(email, password, name) {
 }
 
 export async function signOut() {
-  await supabase.auth.signOut()
+  if (supabase) await supabase.auth.signOut()
 }
 
 export async function getCurrentUser() {
+  if (!supabase) return null
   const { data: { user } } = await supabase.auth.getUser()
   if (!user) return null
   return { id: user.id, name: user.user_metadata?.name || user.email }
