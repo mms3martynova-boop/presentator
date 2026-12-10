@@ -64,13 +64,14 @@ export default function RebuildDialog({ task, onClose, onRebuilt }) {
 
   return (
     <div className="modal-backdrop" onClick={onClose}>
-      <div className="modal card fade-in" role="dialog" aria-modal="true" onClick={(e) => e.stopPropagation()}>
+      <div className="modal rebuild-modal card fade-in" role="dialog" aria-modal="true" onClick={(e) => e.stopPropagation()}>
         <h2 className="subtitle">Собрать заново</h2>
         <p className="muted small">
           Если меняется только оформление или название, структура слайдов сохранится. Изменение числа слайдов
           перестроит содержание.
         </p>
-        <form className="form" onSubmit={submit}>
+        <form className="form rebuild-form" onSubmit={submit}>
+          <div className="rebuild-form-scroll">
           <label className="field">
             <span className="label">Название</span>
             <input className="input" value={title} onChange={(e) => setTitle(e.target.value)} maxLength={200} />
@@ -118,7 +119,8 @@ export default function RebuildDialog({ task, onClose, onRebuilt }) {
           </label>
 
           {error && <p className="alert alert-error">{error}</p>}
-          <div className="form-actions">
+          </div>
+          <div className="form-actions rebuild-form-actions">
             <button type="button" className="btn btn-ghost" onClick={onClose}>
               Отмена
             </button>
