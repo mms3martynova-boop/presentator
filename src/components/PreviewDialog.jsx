@@ -1,8 +1,32 @@
 import { useEffect, useState } from 'react'
 
 export default function PreviewDialog({ title, loadBlob, onClose }) {
+  const [previewUrl, setPreviewUrl] = useState('')
   const [error, setError] = useState('')
-  const [opening, setOpening] = useState(false)
+  const [loading, setLoading] = useState(true)
+
+  useEffect(() => {
+    let active = true
+    let objectUrl = ''
+
+    loadBlob()
+      .then((blob) => {
+        if (!active) return
+        objectUrl = URL.createObjectURL(blob)
+        setPreviewUrl(objectUrl)
+      })
+      .catch((err) => {
+        if (active) setError(err.message)
+      })
+      .finally(() => {
+        if (active) setLoading(false)
+      })
+
+    return () => {
+      active = false
+      if (objectUrl) URL.revokeObjectURL(objectUrl)
+    }
+  }, [loadBlob])
 
   useEffect(() => {
     const onKey = (event) => event.key === 'Escape' && onClose()
@@ -10,36 +34,23 @@ export default function PreviewDialog({ title, loadBlob, onClose }) {
     return () => window.removeEventListener('keydown', onKey)
   }, [onClose])
 
-  const open = async () => {
-    setOpening(true)
-    setError('')
-    try {
-      const blob = await loadBlob()
-      const url = URL.createObjectURL(blob)
-      window.open(url, '_blank', 'noopener')
-      setTimeout(() => URL.revokeObjectURL(url), 60 * 1000)
-      onClose()
-    } catch (err) {
-      setError(err.message)
-      setOpening(false)
-    }
-  }
-
   return (
     <div className="modal-backdrop" onClick={onClose}>
-      <div className="modal card fade-in" role="dialog" aria-modal="true" onClick={(e) => e.stopPropagation()}>
-        <h2 className="subtitle">{title}</h2>
-        {error && <p className="alert alert-error">{error}</p>}
-        <p className="muted small">
-          PDF-файл откроется в новой вкладке браузера. Если браузер заблокировал всплывающее окно,
-          разрешите его для этого сайта и попробуйте ещё раз.
-        </p>
-        <div className="form-actions">
-          <button type="button" className="btn btn-ghost" onClick={onClose}>
-            Отмена
+      <div className="modal modal-preview card fade-in" role="dialog" aria-modal="true" onClick={(e) => e.stopPropagation()}>
+        <div className="modal-preview-header">
+          <h2 className="subtitle">{title}</h2>
+          <button type="button" className="btn btn-ghost btn-icon" onClick={onClose} aria-label="Закрыть предпросмотр">
+            ×
           </button>
-          <button type="button" className="btn btn-primary" disabled={opening} onClick={open}>
-            {opening ? 'Открываем…' : 'Открыть предпросмотр'}
+        </div>
+        {loading && <p className="muted small">Загружаем предпросмотр…</p>}
+        {error && <p className="alert alert-error">{error}</p>}
+        {previewUrl && (
+          <iframe className="preview-frame" src={previewUrl} title={title} />
+        )}
+        <div className="form-actions modal-preview-actions">
+          <button type="button" className="btn btn-primary" onClick={onClose}>
+            Закрыть
           </button>
         </div>
       </div>
