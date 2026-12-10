@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { signIn, signUp } from '../api.js'
+import { supabase } from '../lib/supabase.js'
 import { useAuth } from '../AuthContext.jsx'
 
 export default function LoginPage() {
@@ -47,6 +48,12 @@ export default function LoginPage() {
         <p className="muted">
           {mode === 'login' ? 'Войдите, чтобы создавать презентации.' : 'Создайте аккаунт для начала работы.'}
         </p>
+
+        {!supabase && (
+          <p className="alert alert-error">
+            Подключение к сервису ещё не настроено. Обновите опубликованную версию приложения.
+          </p>
+        )}
 
         {mode === 'register' && (
           <label className="field">
