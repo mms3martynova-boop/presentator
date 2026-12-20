@@ -103,7 +103,10 @@ export async function buildPptx(title, slides, theme) {
   const titleFontSize = theme.titleFontSize ?? 36
   const headingFontSize = theme.headingFontSize ?? 26
   const layouts = theme.layouts ?? []
-  const findLayout = (names) => layouts.find((item) => names.some((n) => item.name?.toLowerCase() === n))
+  const findLayout = (names) => layouts.find((item) => {
+    const layoutName = item.name?.trim().toLowerCase() ?? ''
+    return names.some((name) => layoutName === name || layoutName.startsWith(`${name} `))
+  })
   const layoutFor = {
     title: findLayout(['cover', 'title slide', 'титульный слайд']) ?? layouts[0] ?? null,
     content: findLayout(['title and content', 'заголовок и объект']) ?? findLayout(['section']) ?? null,
@@ -114,9 +117,10 @@ export async function buildPptx(title, slides, theme) {
   const titleSlide = pres.addSlide()
   titleSlide.background = { color: c.dark }
 
-  if (isImportedTemplate && (theme.masterShapes?.length || theme.masterImages?.length)) {
+  const titleImages = layoutFor.title?.images ?? []
+  if (isImportedTemplate && (theme.masterShapes?.length || theme.masterImages?.length || titleImages.length)) {
     // Use imported master elements on title slide
-    applyMasterElements(titleSlide, theme, layoutFor.title?.images ?? [])
+    applyMasterElements(titleSlide, theme, titleImages)
     const textColor = theme.titleColor ?? 'FFFFFF'
     const cover = layoutFor.title?.title
     titleSlide.addText(title, {

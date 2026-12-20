@@ -174,7 +174,7 @@ export async function downloadTemplateFile(version, templateName) {
 export async function getVersionTheme(versionId) {
   const { data, error } = await supabase
     .from('template_versions')
-    .select('theme')
+    .select('theme, file_key')
     .eq('id', versionId)
     .maybeSingle()
   if (error) {
@@ -182,5 +182,20 @@ export async function getVersionTheme(versionId) {
     throw new Error('Не удалось загрузить шаблон оформления')
   }
   if (!data) throw new Error('Версия шаблона не найдена')
-  return data.theme
+
+  const { data: file, error: downloadError } = await supabase.storage
+    .from(BUCKET)
+    .download(data.file_key)
+  if (downloadError) {
+    console.error('template theme refresh failed', downloadError)
+    throw new Error('Не удалось загрузить файл шаблона')
+  }
+
+  const theme = await parseTemplateFile(file)
+  const { error: updateError } = await supabase
+    .from('template_versions')
+    .update({ theme })
+    .eq('id', versionId)
+  if (updateError) console.warn('template theme cache refresh failed', updateError)
+  return theme
 }
