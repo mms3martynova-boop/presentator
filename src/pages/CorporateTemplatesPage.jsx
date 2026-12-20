@@ -2,13 +2,14 @@ import { useCallback, useEffect, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import TemplateFormDialog from '../components/TemplateFormDialog.jsx'
 import { formatDate } from '../labels.js'
-import { listTemplates } from '../templatesApi.js'
+import { installReferenceTemplate, listTemplates } from '../templatesApi.js'
 
 export default function CorporateTemplatesPage() {
   const navigate = useNavigate()
   const [templates, setTemplates] = useState(null)
   const [error, setError] = useState('')
   const [creating, setCreating] = useState(false)
+  const [installing, setInstalling] = useState(false)
 
   const load = useCallback(() => {
     listTemplates()
@@ -23,17 +24,45 @@ export default function CorporateTemplatesPage() {
     load()
   }, [load])
 
+  const installReference = async () => {
+    setInstalling(true)
+    setError('')
+    try {
+      const created = await installReferenceTemplate()
+      setCreating(false)
+      navigate(`/corporate-templates/${created.id}`)
+    } catch (err) {
+      setError(err.message)
+    } finally {
+      setInstalling(false)
+    }
+  }
+
   return (
     <section className="page">
       <header className="page-header">
         <div className="page-title-row">
           <h1 className="title">Корпоративные шаблоны</h1>
-          <button type="button" className="btn btn-primary" onClick={() => setCreating(true)}>
-            Загрузить шаблон
-          </button>
+          <div className="page-title-row">
+            <button
+              type="button"
+              className="btn btn-ghost"
+              onClick={installReference}
+              disabled={installing}
+            >
+              {installing ? 'Добавляем эталон…' : 'Установить «Росводоканал»'}
+            </button>
+            <button type="button" className="btn btn-primary" onClick={() => setCreating(true)}>
+              Загрузить шаблон
+            </button>
+          </div>
         </div>
         <p className="muted">
           Фирменные презентации PowerPoint. Их цвета, шрифты, фон и отступы применяются к новым презентациям.
+        </p>
+        <p className="muted small">
+          Кнопка «Установить «Росводоканал»» добавляет эталонный шаблон, собранный по брендбуку:
+          палитра Pantone 275/300/485 C, шрифт PF BeauSans Pro (fallback Arial), логотип и «волна».
         </p>
       </header>
 

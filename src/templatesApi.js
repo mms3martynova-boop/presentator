@@ -5,6 +5,7 @@ import { saveBlob } from './lib/saveBlob.js'
 const BUCKET = 'corporate-templates'
 const PPTX_TYPE = 'application/vnd.openxmlformats-officedocument.presentationml.presentation'
 const TEMPLATE_QUERY = '*, versions:template_versions(*)'
+const REFERENCE_TEMPLATE_URL = '/assets/rosvodokanal_template.pptx'
 
 function mapTemplate(row) {
   const versions = [...(row.versions ?? [])].sort((a, b) => b.version_number - a.version_number)
@@ -71,6 +72,20 @@ export async function getTemplate(templateId) {
   }
   if (!data) throw new Error('Шаблон не найден')
   return mapTemplate(data)
+}
+
+export async function installReferenceTemplate() {
+  const response = await fetch(REFERENCE_TEMPLATE_URL)
+  if (!response.ok) throw new Error('Не удалось загрузить файл эталонного шаблона')
+  const blob = await response.blob()
+  const file = new File([blob], 'rosvodokanal_template.pptx', { type: PPTX_TYPE })
+  return createTemplate({
+    name: 'Росводоканал',
+    description:
+      'Эталонный шаблон по брендбуку «Единые стандарты фирменного стиля»: палитра Pantone 275/300/485 C, шрифт PF BeauSans Pro (fallback Arial), логотип и «волна» в шести макетах.',
+    brand: 'rosvodokanal',
+    file,
+  })
 }
 
 export async function createTemplate({ name, description, brand, file }) {
