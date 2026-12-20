@@ -8,6 +8,7 @@ rq==2.0.0
 python-pptx==1.0.2
 Pillow==11.0.0
 PyYAML==6.0.2
+PyMuPDF==1.24.14
 pydantic==2.10.3
 pydantic-settings==2.6.1
 python-multipart==0.0.17
