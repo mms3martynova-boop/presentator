@@ -141,18 +141,15 @@ function readPlaceholderFontSize(masterXml, types) {
     if (!ph || !types.includes(ph.getAttribute('type') ?? 'obj')) continue
     const txBody = firstElement(shape, 'p:txBody')
     if (!txBody) continue
-    // Check lstStyle / lvl1pPr / defRPr for sz attribute (hundredths of point)
-    for (const tag of ['a:lstStyle', 'a:bodyPr']) {
-      const lst = firstElement(txBody, 'a:lstStyle')
-      const lvl = firstElement(lst, 'a:lvl1pPr')
-      const rpr = firstElement(lvl, 'a:defRPr')
-      const sz = rpr?.getAttribute('sz')
-      if (sz) return Math.round(Number(sz) / 100)
-    }
-    // Fallback: check direct rPr in body runs
-    const rpr = firstElement(txBody, 'a:rPr')
+    const lst = firstElement(txBody, 'a:lstStyle')
+    const lvl = firstElement(lst, 'a:lvl1pPr')
+    const rpr = firstElement(lvl, 'a:defRPr')
     const sz = rpr?.getAttribute('sz')
     if (sz) return Math.round(Number(sz) / 100)
+    // Fallback: check direct rPr in body runs
+    const runRpr = firstElement(txBody, 'a:rPr')
+    const runSz = runRpr?.getAttribute('sz')
+    if (runSz) return Math.round(Number(runSz) / 100)
   }
   return null
 }
@@ -175,42 +172,7 @@ function readLayout(masterXml, presentationXml) {
   }
 }
 
-// Read every slide layout with its placeholder geometry; placeholders without their
-// own xfrm inherit the master's box, so pass master boxes as fallback.
-async function readLayouts(zip, masterXml, presentationXml) {
-  const size = firstElement(presentationXml, 'p:sldSz')
-  const scale = {
-    x: BASE_WIDTH / (Number(size.getAttribute('cx')) / EMU_PER_INCH),
-    y: BASE_HEIGHT / (Number(size.getAttribute('cy')) / EMU_PER_INCH),
-  }
-  const masterTitle = readPlaceholderBoxWithHeight(masterXml, ['title', 'ctrTitle'], scale)
-  const masterBody = readPlaceholderBoxWithHeight(masterXml, ['body'], scale)
-
-  const paths = Object.keys(zip.files).filter((path) => LAYOUT_PATTERN.test(path)).sort()
-  const layouts = []
-  for (const path of paths) {
-    const xml = parseXml(await zip.file(path).async('string'))
-    const name = firstElement(xml, 'p:cSld')?.getAttribute('name') ?? ''
-    const title = readPlaceholderBoxWithHeight(xml, ['title', 'ctrTitle'], scale) ?? masterTitle
-    const body = readPlaceholderBoxWithHeight(xml, ['body'], scale) ?? masterBody
-    if (!title && !body) continue
-    layouts.push({ name, title, body })
-  }
-  return layouts
-}
-
-async function readRelationships(zip) {
-  const file = zip.file(MASTER_RELS_PATH)
-  if (!file) return {}
-  const xml = parseXml(await file.async('string'))
-  const rels = {}
-  for (const rel of allElements(xml, 'Relationship')) {
-    rels[rel.getAttribute('Id')] = rel.getAttribute('Target')
-  }
-  return rels
-}
-
-async function readMasterImages(zip, masterXml, rels, presentationXml) {
+async function readImages(zip, containerXml, rels, presentationXml) {
   const size = firstElement(presentationXml, 'p:sldSz')
   const scale = {
     x: BASE_WIDTH / (Number(size.getAttribute('cx')) / EMU_PER_INCH),
@@ -218,12 +180,12 @@ async function readMasterImages(zip, masterXml, rels, presentationXml) {
   }
 
   const images = []
-  for (const pic of allElements(masterXml, 'p:pic')) {
+  for (const pic of allElements(containerXml, 'p:pic')) {
     const blip = firstElement(pic, 'a:blip')
     const rId = blip?.getAttribute('r:embed')
     if (!rId || !rels[rId]) continue
 
-    // Target is relative to ppt/slideMasters/, so resolve it
+    // Target is relative to the container folder (ppt/slideMasters/ or ppt/slideLayouts/)
     const target = rels[rId].replace(/^\.\.\//, 'ppt/')
     const imgFile = zip.file(target)
     if (!imgFile) continue
@@ -251,6 +213,60 @@ async function readMasterImages(zip, masterXml, rels, presentationXml) {
     })
   }
   return images
+}
+
+async function readRelationshipsFor(zip, relsPath) {
+  const file = zip.file(relsPath)
+  if (!file) return {}
+  const xml = parseXml(await file.async('string'))
+  const rels = {}
+  for (const rel of allElements(xml, 'Relationship')) {
+    rels[rel.getAttribute('Id')] = rel.getAttribute('Target')
+  }
+  return rels
+}
+
+// Read every slide layout with its placeholder geometry and decorative images
+// (logo, wave); placeholders without their own xfrm inherit the master's box,
+// so pass master boxes as fallback.
+async function readLayouts(zip, masterXml, presentationXml) {
+  const size = firstElement(presentationXml, 'p:sldSz')
+  const scale = {
+    x: BASE_WIDTH / (Number(size.getAttribute('cx')) / EMU_PER_INCH),
+    y: BASE_HEIGHT / (Number(size.getAttribute('cy')) / EMU_PER_INCH),
+  }
+  const masterTitle = readPlaceholderBoxWithHeight(masterXml, ['title', 'ctrTitle'], scale)
+  const masterBody = readPlaceholderBoxWithHeight(masterXml, ['body'], scale)
+
+  const paths = Object.keys(zip.files).filter((path) => LAYOUT_PATTERN.test(path)).sort()
+  const layouts = []
+  for (const path of paths) {
+    const xml = parseXml(await zip.file(path).async('string'))
+    const name = firstElement(xml, 'p:cSld')?.getAttribute('name') ?? ''
+    const title = readPlaceholderBoxWithHeight(xml, ['title', 'ctrTitle'], scale) ?? masterTitle
+    const body = readPlaceholderBoxWithHeight(xml, ['body'], scale) ?? masterBody
+    const relsPath = path.replace(/slideLayouts\/([^/]+)$/, 'slideLayouts/_rels/$1.rels')
+    const rels = await readRelationshipsFor(zip, relsPath)
+    const images = await readImages(zip, xml, rels, presentationXml)
+    if (!title && !body && images.length === 0) continue
+    layouts.push({ name, title, body, images })
+  }
+  return layouts
+}
+
+async function readRelationships(zip) {
+  const file = zip.file(MASTER_RELS_PATH)
+  if (!file) return {}
+  const xml = parseXml(await file.async('string'))
+  const rels = {}
+  for (const rel of allElements(xml, 'Relationship')) {
+    rels[rel.getAttribute('Id')] = rel.getAttribute('Target')
+  }
+  return rels
+}
+
+async function readMasterImages(zip, masterXml, rels, presentationXml) {
+  return readImages(zip, masterXml, rels, presentationXml)
 }
 
 function readMasterShapes(masterXml, palette, colorMap, presentationXml) {

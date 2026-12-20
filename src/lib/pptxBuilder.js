@@ -62,10 +62,11 @@ function bulletFontSize(items) {
   return 20
 }
 
-// Apply masterShapes and masterImages from an imported template onto a slide
-function applyMasterElements(slide, theme) {
+// Apply masterShapes, masterImages and the chosen layout's decorative images
+// (logo, wave) onto a slide
+function applyMasterElements(slide, theme, layoutImages = []) {
   const shapes = theme.masterShapes ?? []
-  const images = theme.masterImages ?? []
+  const images = [...(theme.masterImages ?? []), ...layoutImages]
 
   for (const s of shapes) {
     const opts = {
@@ -115,7 +116,7 @@ export async function buildPptx(title, slides, theme) {
 
   if (isImportedTemplate && (theme.masterShapes?.length || theme.masterImages?.length)) {
     // Use imported master elements on title slide
-    applyMasterElements(titleSlide, theme)
+    applyMasterElements(titleSlide, theme, layoutFor.title?.images ?? [])
     const textColor = theme.titleColor ?? 'FFFFFF'
     const cover = layoutFor.title?.title
     titleSlide.addText(title, {
@@ -167,15 +168,17 @@ function addSlide(pres, spec, theme, visualAdvisor = false, pageNumber = 1, head
   const isImportedTemplate = !!(theme.masterImages || theme.masterShapes)
   const slide = pres.addSlide({ masterName: 'Content' })
 
-  if (isImportedTemplate && (theme.masterShapes?.length || theme.masterImages?.length)) {
-    applyMasterElements(slide, theme)
+  const layout = spec.type === 'text' ? (layoutFor.content ?? layoutFor.section) : (layoutFor.section ?? layoutFor.content)
+  const layoutImages = layout?.images ?? []
+
+  if (isImportedTemplate && (theme.masterShapes?.length || theme.masterImages?.length || layoutImages.length)) {
+    applyMasterElements(slide, theme, layoutImages)
   } else if (visualAdvisor) {
     slide.background = { color: 'E2E8F0' }
     slide.addShape('rect', { x: 0, y: 0, w: 13.333, h: 7.5, fill: { color: theme.colors.primary, transparency: 92 }, line: { color: theme.colors.primary, transparency: 100 } })
     addLogo(slide, theme)
   }
 
-  const layout = spec.type === 'text' ? (layoutFor.content ?? layoutFor.section) : (layoutFor.section ?? layoutFor.content)
   const titleBox = layout?.title ?? theme.layout
   const { titleX, titleY, titleW } = titleBox
   slide.addText(spec.title, {
@@ -299,7 +302,7 @@ function comparisonSlide(slide, spec, theme) {
   )
 }
 
-function imageSlide(slide, spec, theme) {
+function imageSlide(slide, spec) {
   const base64 = spec.image.base64
   slide.addImage({ data: `data:image/png;base64,${base64}`, x: 2, y: 1.4, w: 9, h: 5.2, sizing: { type: 'contain', w: 9, h: 5.2 } })
 }
