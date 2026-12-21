@@ -160,7 +160,7 @@ function hasTrendSignal(slide, ctx) {
   return false
 }
 
-function hasComparisonSignal(slide, ctx) {
+function hasComparisonSignal(slide) {
   if (COMPARISON_HINT.test(slide.title)) return true
   if (slide.bullets && slide.bullets.some((b) => COMPARISON_HINT.test(b))) return true
   return false
@@ -241,9 +241,7 @@ export function recommend(slide, ctx) {
   const pairs = numericPairs(slide.bullets || [])
 
   // 7. Сигналы сравнения в тексте
-  if (hasComparisonSignal(slide, ctx) && (slide.bullets || []).length >= 2 && !pairs) {
-    const items = slide.bullets || []
-    const mid = Math.ceil(items.length / 2)
+  if (hasComparisonSignal(slide) && (slide.bullets || []).length >= 2 && !pairs) {
     return build('comparison', 'Текст содержит противопоставление — разделён на две колонки.', 0.6)
   }
 
