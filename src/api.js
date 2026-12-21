@@ -76,6 +76,10 @@ export const api = {
   },
 
   async createTask(body) {
+    console.info('[Presentator] Создание презентации', {
+      template_id: body.template_id,
+      template_version_id: body.template_version_id,
+    })
     const request = { ...body }
     delete request.mode
 
@@ -165,7 +169,13 @@ function mapTask(row) {
 }
 
 async function resolveTheme(req, visualAdvisor) {
-  if (req.template_version_id) return getVersionTheme(req.template_version_id)
+  if (req.template_version_id) {
+    const theme = await getVersionTheme(req.template_version_id)
+    if (req.template_id === 'rosvodokanal') {
+      return { ...theme, brandId: 'rosvodokanal' }
+    }
+    return theme
+  }
   return getThemeByKey(visualAdvisor ? 'corporate' : req.template_id || 'default')
 }
 

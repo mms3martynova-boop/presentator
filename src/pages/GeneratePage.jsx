@@ -19,6 +19,49 @@ const INITIAL_FORM = {
   slidesJson: '',
 }
 
+const CHART_KINDS = new Set(['bar', 'column', 'line', 'pie'])
+
+function validateChart(slideNumber, chart) {
+  if (!chart || typeof chart !== 'object' || Array.isArray(chart)) {
+    return `Слайд ${slideNumber}: поле chart должно быть объектом`
+  }
+  if (chart.kind !== undefined && !CHART_KINDS.has(chart.kind)) {
+    return `Слайд ${slideNumber}: поле chart.kind должно быть bar, column, line или pie`
+  }
+  if (!Array.isArray(chart.categories) || chart.categories.length === 0 || chart.categories.some((category) => typeof category !== 'string' || !category.trim())) {
+    return `Слайд ${slideNumber}: поле chart.categories должно быть непустым списком названий`
+  }
+  if (!Array.isArray(chart.series) || chart.series.length === 0) {
+    return `Слайд ${slideNumber}: поле chart.series должно быть непустым списком`
+  }
+  for (const [seriesIndex, series] of chart.series.entries()) {
+    if (!series || typeof series !== 'object' || typeof series.name !== 'string' || !series.name.trim()) {
+      return `Слайд ${slideNumber}: поле chart.series[${seriesIndex}].name обязательно`
+    }
+    if (!Array.isArray(series.values) || series.values.length !== chart.categories.length || series.values.some((value) => typeof value !== 'number' || !Number.isFinite(value))) {
+      return `Слайд ${slideNumber}: chart.series[${seriesIndex}].values должен содержать числа по одному на каждую категорию`
+    }
+  }
+  return null
+}
+
+function validateSlides(slides) {
+  for (const [index, slide] of slides.entries()) {
+    const slideNumber = index + 1
+    if (!slide || typeof slide !== 'object' || Array.isArray(slide)) {
+      return `Слайд ${slideNumber} должен быть объектом`
+    }
+    if (slide.chart !== undefined) {
+      const chartError = validateChart(slideNumber, slide.chart)
+      if (chartError) return chartError
+    }
+    if (slide.type === 'chart' && slide.chart === undefined) {
+      return `Слайд ${slideNumber}: для type "chart" нужно передать поле chart`
+    }
+  }
+  return null
+}
+
 function parseSlides(raw) {
   if (!raw.trim()) return { slides: null }
   try {
@@ -26,6 +69,8 @@ function parseSlides(raw) {
     if (!Array.isArray(parsed)) {
       return { error: 'Структурированные данные должны быть списком слайдов в формате JSON' }
     }
+    const validationError = validateSlides(parsed)
+    if (validationError) return { error: validationError }
     return { slides: parsed }
   } catch {
     return { error: 'Структурированные данные должны быть корректным JSON' }

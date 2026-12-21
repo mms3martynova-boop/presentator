@@ -29,7 +29,11 @@ const BULLET_PAIR = /^\s*(.+?)\s*[:–—]\s*(.+?)\s*$/
 
 // ─── Маппинги ────────────────────────────────────────────────────────────
 
-const CHART_VISUALIZATION = { column: 'column_chart', line: 'line_chart', pie: 'pie_chart' }
+const CHART_VISUALIZATION = { bar: 'column_chart', column: 'column_chart', line: 'line_chart', pie: 'pie_chart' }
+
+function normalizeChartKind(kind) {
+  return kind === 'bar' ? 'column' : kind
+}
 
 const SLIDE_TYPE_BY_VIZ = {
   text: 'text',
@@ -39,6 +43,7 @@ const SLIDE_TYPE_BY_VIZ = {
   pie_chart: 'chart',
   comparison: 'comparison',
   image: 'image',
+  closing: 'closing',
 }
 
 const VIZ_LABELS = {
@@ -49,6 +54,7 @@ const VIZ_LABELS = {
   pie_chart: 'Круговая диаграмма',
   comparison: 'Сравнение',
   image: 'Изображение',
+  closing: 'Завершающий слайд',
 }
 
 // ─── Анализ входных данных презентации ───────────────────────────────────
@@ -177,7 +183,10 @@ function isQuote(slide) {
 
 function chartKind(slide, ctx) {
   const chart = slide.chart
-  if (chart.kind) return [chart.kind, 'Тип диаграммы задан пользователем.', 1.0]
+  if (chart.kind) {
+    const kind = normalizeChartKind(chart.kind)
+    return [kind, 'Тип диаграммы задан пользователем.', 1.0]
+  }
 
   if (chart.categories.length >= 3 && isTimeSeries(chart.categories)) {
     return ['line', 'Значения упорядочены по времени — линейный график показывает динамику.', 0.92]
@@ -324,9 +333,9 @@ export function resolve(slide, ctx, index = 0) {
     resolved.bullets = []
   }
 
-  if (slide.chart && !slide.chart.kind && rec.visualization.endsWith('_chart')) {
+  if (slide.chart && rec.visualization.endsWith('_chart')) {
     const kind = rec.visualization.replace('_chart', '')
-    resolved.chart = { ...slide.chart, kind }
+    resolved.chart = { ...slide.chart, kind: normalizeChartKind(kind) }
   }
 
   return resolved

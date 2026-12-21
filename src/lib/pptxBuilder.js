@@ -32,6 +32,76 @@ const THEMES = {
 
 export const DEFAULT_LAYOUT = { titleX: 0.7, titleY: 0.3, titleW: 11.6, contentX: 0.8, contentY: 1.4, contentW: 11.2 }
 
+const ROSVODOKANAL_ASSET_PATHS = {
+  logoVertical: '/assets/rosvodokanal/logo_vertical.png',
+  logoHorizontal: '/assets/rosvodokanal/logo_horizontal.png',
+  wave: '/assets/rosvodokanal/wave.png',
+}
+
+const ROSVODOKANAL_COLORS = {
+  primary: '1074B9',
+  dark: '243970',
+  light: 'FFFFFF',
+  accent: 'EA222D',
+  secondary: '65B3E4',
+  muted: 'D2D2D2',
+  text: '243970',
+}
+
+async function loadPublicImage(path) {
+  const response = await fetch(path)
+  if (!response.ok) throw new Error(`Не удалось загрузить ассет шаблона: ${path}`)
+  const bytes = new Uint8Array(await response.arrayBuffer())
+  let binary = ''
+  for (const byte of bytes) binary += String.fromCharCode(byte)
+  return `data:image/png;base64,${btoa(binary)}`
+}
+
+async function enrichBrandTheme(theme) {
+  if (theme.brandId !== 'rosvodokanal') return theme
+  const [logoVertical, logoHorizontal, wave] = await Promise.all(
+    Object.values(ROSVODOKANAL_ASSET_PATHS).map(loadPublicImage),
+  )
+  return {
+    ...theme,
+    colors: ROSVODOKANAL_COLORS,
+    brandAssets: { logoVertical, logoHorizontal, wave },
+  }
+}
+
+function defineRosvodokanalMasters(pres, theme) {
+  const { logoVertical, logoHorizontal, wave } = theme.brandAssets
+  const width = 13.333
+  const waveHeight = 0.78
+  const coverWaveHeight = 3.1
+  const closingWaveHeight = 1.8
+  pres.defineSlideMaster({
+    title: 'RosvodokanalCover',
+    background: { color: theme.colors.dark },
+    objects: [
+      { image: { data: logoVertical, x: 5.78, y: 0.32, w: 1.77, h: 2.38 } },
+      { image: { data: wave, x: 0, y: 7.5 - coverWaveHeight, w: width, h: coverWaveHeight } },
+    ],
+  })
+  pres.defineSlideMaster({
+    title: 'RosvodokanalContent',
+    background: { color: theme.colors.light },
+    objects: [
+      { image: { data: logoHorizontal, x: 11.62, y: 0.24, w: 1.28, h: 0.48 } },
+      { image: { data: wave, x: 0, y: 7.5 - waveHeight, w: width, h: waveHeight } },
+    ],
+  })
+  pres.defineSlideMaster({
+    title: 'RosvodokanalClosing',
+    background: { color: theme.colors.light },
+    objects: [
+      { image: { data: logoVertical, x: 5.94, y: 1.02, w: 1.45, h: 1.95 } },
+      { image: { data: wave, x: 0, y: 7.5 - closingWaveHeight, w: width, h: closingWaveHeight } },
+    ],
+  })
+  return { cover: 'RosvodokanalCover', content: 'RosvodokanalContent', closing: 'RosvodokanalClosing' }
+}
+
 export function getThemeByKey(key) {
   const t = THEMES[key] || THEMES.default
   return { name: t.name, colors: t.colors, font: t.font, headingFont: t.font, layout: DEFAULT_LAYOUT, masterImages: [], masterShapes: [] }
@@ -92,6 +162,7 @@ function applyMasterElements(slide, theme, layoutImages = []) {
 }
 
 export async function buildPptx(title, slides, theme) {
+  theme = await enrichBrandTheme(theme)
   const isImportedTemplate = !!(theme.masterImages || theme.masterShapes)
   const visualAdvisor = slides.some((slide) => slide.visualAdvisor)
   const c = theme.colors
@@ -99,6 +170,7 @@ export async function buildPptx(title, slides, theme) {
   pres.layout = 'LAYOUT_WIDE'
   pres.defineSlideMaster({ title: 'Content', background: { color: c.light }, objects: [] })
   pres.defineSlideMaster({ title: 'TitleOnly', background: { color: c.light }, objects: [] })
+  const brandMasters = theme.brandAssets ? defineRosvodokanalMasters(pres, theme) : null
 
   const titleFontSize = theme.titleFontSize ?? 36
   const headingFontSize = theme.headingFontSize ?? 26
@@ -114,11 +186,13 @@ export async function buildPptx(title, slides, theme) {
   }
 
   // Title slide
-  const titleSlide = pres.addSlide()
-  titleSlide.background = { color: c.dark }
+  const titleSlide = brandMasters
+    ? pres.addSlide({ masterName: brandMasters.cover })
+    : pres.addSlide()
+  if (!brandMasters) titleSlide.background = { color: c.dark }
 
   const titleImages = layoutFor.title?.images ?? []
-  if (isImportedTemplate && (theme.masterShapes?.length || theme.masterImages?.length || titleImages.length)) {
+  if (!brandMasters && isImportedTemplate && (theme.masterShapes?.length || theme.masterImages?.length || titleImages.length)) {
     // Use imported master elements on title slide
     applyMasterElements(titleSlide, theme, titleImages)
     const textColor = theme.titleColor ?? 'FFFFFF'
@@ -146,14 +220,14 @@ export async function buildPptx(title, slides, theme) {
     })
   }
 
-  if (!isImportedTemplate || (!theme.masterShapes?.length && !theme.masterImages?.length)) {
+  if (!brandMasters && (!isImportedTemplate || (!theme.masterShapes?.length && !theme.masterImages?.length))) {
     titleSlide.addShape('rect', {
       x: visualAdvisor ? 5.15 : 0.8, y: 4.1, w: 3, h: 0.06, fill: { color: c.primary },
     })
   }
   addPageNumber(titleSlide, 1, theme)
 
-  slides.forEach((spec, index) => addSlide(pres, spec, theme, visualAdvisor, index + 2, headingFontSize, layoutFor))
+  slides.forEach((spec, index) => addSlide(pres, spec, theme, visualAdvisor, index + 2, headingFontSize, layoutFor, brandMasters))
 
   return await pres.write({ outputType: 'blob' })
 }
@@ -167,15 +241,18 @@ function addLogo(slide, theme) {
   slide.addText('AI', { x: 11.45, y: 0.42, w: 1.15, h: 0.2, fontSize: 13, bold: true, color: 'FFFFFF', fontFace: theme.font, align: 'center' })
 }
 
-function addSlide(pres, spec, theme, visualAdvisor = false, pageNumber = 1, headingFontSize = 26, layoutFor = { title: null, content: null, section: null }) {
+function addSlide(pres, spec, theme, visualAdvisor = false, pageNumber = 1, headingFontSize = 26, layoutFor = { title: null, content: null, section: null }, brandMasters = null) {
   const c = theme.colors
   const isImportedTemplate = !!(theme.masterImages || theme.masterShapes)
-  const slide = pres.addSlide({ masterName: 'Content' })
+  const masterName = brandMasters
+    ? (spec.type === 'closing' ? brandMasters.closing : brandMasters.content)
+    : 'Content'
+  const slide = pres.addSlide({ masterName })
 
   const layout = spec.type === 'text' ? (layoutFor.content ?? layoutFor.section) : (layoutFor.section ?? layoutFor.content)
   const layoutImages = layout?.images ?? []
 
-  if (isImportedTemplate && (theme.masterShapes?.length || theme.masterImages?.length || layoutImages.length)) {
+  if (!brandMasters && isImportedTemplate && (theme.masterShapes?.length || theme.masterImages?.length || layoutImages.length)) {
     applyMasterElements(slide, theme, layoutImages)
   } else if (visualAdvisor) {
     slide.background = { color: 'E2E8F0' }
@@ -235,7 +312,7 @@ function tableSlide(slide, spec, theme) {
   ]
   slide.addTable(tableRows, {
     x: theme.layout.contentX, y: theme.layout.contentY, w: theme.layout.contentW,
-    border: { type: 'solid', pt: 1, color: 'CBD5E1' },
+    border: { type: 'solid', pt: 1, color: c.muted },
     rowH: 0.4,
     autoPage: true,
     fill: { color: 'FFFFFF' },
@@ -246,7 +323,7 @@ function tableSlide(slide, spec, theme) {
 function chartSlide(slide, spec, theme) {
   const c = theme.colors
   const data = spec.chart
-  const chartColors = [c.primary, c.accent, c.muted, '94A3B8', 'A78BFA', 'FB923C']
+  const chartColors = [c.primary, c.accent, c.secondary ?? c.muted, c.muted]
 
   const chartType = data.kind === 'pie' ? 'pie' : data.kind === 'line' ? 'line' : 'bar'
   const opts = {
