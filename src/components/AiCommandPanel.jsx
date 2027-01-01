@@ -1,6 +1,6 @@
-import { useRef, useState } from 'react'
+import { useRef, useState, useEffect } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { mcpUpdatePresentation } from '../lib/mcpClient.js'
+import { mcpUpdatePresentation, getProviderStatus } from '../lib/mcpClient.js'
 
 const EXAMPLES = [
   'Возьми последнюю версию презентации Новая и добавь пустой слайд в конец',
@@ -18,7 +18,22 @@ export default function AiCommandPanel() {
   const [target, setTarget] = useState('')
   const [result, setResult] = useState(null)
   const [error, setError] = useState('')
+  const [provider, setProvider] = useState(null)
   const recognitionRef = useRef(null)
+
+  useEffect(() => {
+    let cancelled = false
+    getProviderStatus()
+      .then((status) => {
+        if (!cancelled) setProvider(status)
+      })
+      .catch(() => {
+        if (!cancelled) setProvider('template')
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [])
 
   const supported =
     typeof window !== 'undefined' &&
@@ -90,6 +105,13 @@ export default function AiCommandPanel() {
     <section className="card form fade-in" style={{ marginTop: 16 }}>
       <div className="advisor-header">
         <h2 className="subtitle">Создать с помощью ИИ</h2>
+        {provider && (
+          <span className="advisor-confidence" title={provider === 'ollama'
+            ? 'Команды интерпретирует локальная модель — данные не покидают компьютер'
+            : 'Команды интерпретирует встроенный шаблонный распознаватель'}>
+            ИИ: {provider === 'ollama' ? 'локальная модель' : 'шаблонный режим'}
+          </span>
+        )}
         {supported && (
           <span className="advisor-confidence">
             {listening ? 'Слушаю…' : 'Голос или текст'}

@@ -1,22 +1,15 @@
 import { supabase } from './supabase.js'
 import { generatePresentation } from '../api.js'
+import { interpretCommand, getProviderStatus } from './llmProvider.js'
 
 // Локальная реализация MCP-инструмента update_presentation: работает
 // поверх Supabase так же, как опубликованный сайт, где нет FastAPI.
 // Формат команд совпадает с backend/app/routers/mcp.py::_update_presentation.
+// Фраза сначала проходит через LLM-интерпретатор (локальная модель),
+// при недоступности — через шаблонный парсер (fallback).
 
 function emptySlide() {
   return { type: 'text', title: 'Пустой слайд', bullets: [] }
-}
-
-// Новое название берём из последней кавычной группы: «Переименуй презентацию
-// «Новая» в «Итоги 2026»» → «Итоги 2026». Поддерживаются «», "", ''.
-// Название шаблона — из последних кавычек команды.
-function extractTemplateName(instruction) {
-  const quoted = [...instruction.matchAll(/[«"]([^»"]+)[»"]|'([^']+)'/g)]
-  if (!quoted.length) return null
-  const match = quoted[quoted.length - 1]
-  return (match[1] || match[2] || '').trim() || null
 }
 
 async function findTemplateId(name) {
@@ -32,19 +25,14 @@ async function findTemplateId(name) {
   return match.id
 }
 
-function extractRenameTarget(instruction) {  const quoted = [...instruction.matchAll(/[«"]([^»"]+)[»"]|'([^']+)'/g)]
-  if (quoted.length >= 2) {
-    const match = quoted[quoted.length - 1]
-    return (match[1] || match[2] || '').trim()
-  }
-  const after = instruction.match(/переимен[а-яё]*\s*(?:презентацию|презентации)?\s*(?:«[^»]*»\s*)?(?:в|на)\s+(?:«)?(.+?)(?:»)?\s*$/i)
-  return after && after[1] ? after[1].trim().slice(0, 200) : null
-}
+export { getProviderStatus }
 
 export async function mcpUpdatePresentation({ taskId, title, instruction }) {
   if (!instruction || !instruction.trim()) {
     throw new Error('Опишите изменение презентации')
   }
+
+  const interpreted = await interpretCommand(instruction.trim())
 
   let parent = null
   if (taskId) {
@@ -72,41 +60,29 @@ export async function mcpUpdatePresentation({ taskId, title, instruction }) {
   }
 
   const request = { ...(parent.request || {}) }
-  const slides = Array.isArray(request.slides) ? [...request.slides] : []
-  const low = instruction.toLowerCase()
   const changed = {}
 
-  if (low.includes('в конец') && low.includes('слайд') && low.includes('добав')) {
-    slides.push(emptySlide())
-    changed.slides = slides
-    changed.slides_count = Math.max(slides.length, request.slides_count || 0)
-  } else if (low.includes('в начало') && low.includes('слайд') && low.includes('добав')) {
-    slides.unshift(emptySlide())
-    changed.slides = slides
-    changed.slides_count = Math.max(slides.length, request.slides_count || 0)
-  } else if ((low.includes('удали') || low.includes('убери') || low.includes('удалить')) && low.includes('слайд')) {
-    if (!slides.length) throw new Error('В презентации нет структурированных слайдов для удаления')
-    if (low.includes('перв')) slides.shift()
-    else slides.pop()
-    changed.slides = slides
-    changed.slides_count = Math.max(slides.length, 1)
-  } else if (/шаблон|оформлен/.test(low) && /примени|установи|поставь|возьми/.test(low)) {
-    const templateName = extractTemplateName(instruction)
-    if (!templateName) {
-      throw new Error('Не удалось распознать название шаблона. Укажите его в кавычках: примени шаблон «Росводоканал»')
+  for (const { operation, params } of interpreted.calls) {
+    if (operation === 'add_empty_slide') {
+      const slides = Array.isArray(request.slides) ? [...request.slides] : []
+      if (params.position === 'start') slides.unshift(emptySlide())
+      else slides.push(emptySlide())
+      changed.slides = slides
+      changed.slides_count = Math.max(slides.length, request.slides_count || 0)
+    } else if (operation === 'delete_slide') {
+      const slides = Array.isArray(request.slides) ? [...request.slides] : []
+      if (!slides.length) throw new Error('В презентации нет структурированных слайдов для удаления')
+      if (params.which === 'first') slides.shift()
+      else slides.pop()
+      changed.slides = slides
+      changed.slides_count = Math.max(slides.length, 1)
+    } else if (operation === 'rename_presentation') {
+      changed.title = params.new_title.trim().slice(0, 200)
+    } else if (operation === 'apply_template') {
+      changed.template_id = await findTemplateId(params.template_name)
+    } else if (operation === 'save_instruction') {
+      changed.instruction = String(params.instruction || instruction).slice(0, 4000)
     }
-    changed.template_id = await findTemplateId(templateName)
-  } else {
-    const newName = extractRenameTarget(instruction)
-    if (newName) {
-      changed.title = newName
-    } else {
-      changed.instruction = instruction.slice(0, 4000)
-    }
-  }
-
-  if (/переимен/i.test(low) && !changed.title) {
-    throw new Error('Не удалось распознать новое название. Укажите его в кавычках: переименуй презентацию «Новая» в «Итоги 2026»')
   }
 
   const newRequest = { ...request, ...changed }
@@ -145,6 +121,8 @@ export async function mcpUpdatePresentation({ taskId, title, instruction }) {
     progress: task.progress,
     resolved_from: parent.title,
     applied_changes: Object.keys(changed),
+    interpreted_by: interpreted.mode,
+    dropped: interpreted.dropped,
   }
 }
 
@@ -161,7 +139,7 @@ async function loadTask(taskId) {
 // Полный JSON-RPC контракт MCP — для внешних клиентов и отладки.
 export const mcpJsonRpc = {
   protocolVersion: '2025-03-26',
-  serverInfo: { name: 'presentator-web', version: '1.0.0' },
+  serverInfo: { name: 'presentator-web', version: '1.1.0' },
   tools: [
     {
       name: 'update_presentation',
