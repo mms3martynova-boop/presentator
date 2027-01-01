@@ -1,6 +1,7 @@
 import { supabase } from './supabase.js'
 import { generatePresentation } from '../api.js'
 import { interpretCommand, getProviderStatus } from './llmProvider.js'
+import { resolveWhich } from './presentationOperations.js'
 
 // Локальная реализация MCP-инструмента update_presentation: работает
 // поверх Supabase так же, как опубликованный сайт, где нет FastAPI.
@@ -10,6 +11,10 @@ import { interpretCommand, getProviderStatus } from './llmProvider.js'
 
 function emptySlide() {
   return { type: 'text', title: 'Пустой слайд', bullets: [] }
+}
+
+function workingSlides(request) {
+  return Array.isArray(request.slides) ? [...request.slides] : []
 }
 
 async function findTemplateId(name) {
@@ -61,21 +66,72 @@ export async function mcpUpdatePresentation({ taskId, title, instruction }) {
 
   const request = { ...(parent.request || {}) }
   const changed = {}
+  // Слайды редактируются последовательно всеми вызовами; в БД кладём результат.
+  let slides = workingSlides(request)
+
+  const slideCount = () => slides.length
+
+  const applyToSlides = (mutator) => {
+    mutator(slides)
+    changed.slides = slides
+    changed.slides_count = Math.max(slides.length, request.slides_count || 0)
+  }
 
   for (const { operation, params } of interpreted.calls) {
-    if (operation === 'add_empty_slide') {
-      const slides = Array.isArray(request.slides) ? [...request.slides] : []
-      if (params.position === 'start') slides.unshift(emptySlide())
-      else slides.push(emptySlide())
-      changed.slides = slides
-      changed.slides_count = Math.max(slides.length, request.slides_count || 0)
+    if (operation === 'add_slide') {
+      applyToSlides((target) => {
+        if (params.position === 'start') target.unshift(emptySlide())
+        else if (params.position === 'end' || params.position === undefined) target.push(emptySlide())
+        else {
+          const at = Number(params.position)
+          target.splice(Number.isInteger(at) && at >= 1 ? at - 1 : target.length, 0, emptySlide())
+        }
+      })
     } else if (operation === 'delete_slide') {
-      const slides = Array.isArray(request.slides) ? [...request.slides] : []
       if (!slides.length) throw new Error('В презентации нет структурированных слайдов для удаления')
-      if (params.which === 'first') slides.shift()
-      else slides.pop()
+      const resolved = resolveWhich(params.which, slideCount())
+      if (!resolved) throw new Error(`Слайд №${params.which} не найден — в презентации ${slides.length} слайдов`)
+      applyToSlides((target) => {
+        if (resolved.kind === 'first') target.shift()
+        else if (resolved.kind === 'last') target.pop()
+        else target.splice(resolved.index, 1)
+      })
+    } else if (operation === 'move_slide') {
+      const from = resolveWhich(params.from, slideCount())
+      const to = Number(params.to)
+      if (!from || !Number.isInteger(to) || to < 1 || to > slideCount() + 1) {
+        throw new Error(`Не удалось переместить слайд: проверьте номера (всего слайдов: ${slideCount()})`)
+      }
+      applyToSlides((target) => {
+        const [moved] = target.splice(from.kind === 'first' ? 0 : from.kind === 'last' ? target.length - 1 : from.index, 1)
+        target.splice(to - 1, 0, moved)
+      })
+    } else if (operation === 'duplicate_slide') {
+      const resolved = resolveWhich(params.which, slideCount())
+      if (!resolved) throw new Error(`Слайд №${params.which} не найден — в презентации ${slides.length} слайдов`)
+      applyToSlides((target) => {
+        const index = resolved.kind === 'first' ? 0 : resolved.kind === 'last' ? target.length - 1 : resolved.index
+        const copy = JSON.parse(JSON.stringify(target[index]))
+        target.splice(index + 1, 0, copy)
+      })
+    } else if (operation === 'reorder_slides') {
+      const order = params.order.map(Number)
+      if (slides.length && (order.length !== slides.length
+        || order.some((n) => n < 1 || n > slides.length))) {
+        throw new Error(`Новый порядок должен содержать номера от 1 до ${slides.length} без повторов`)
+      }
+      applyToSlides((target) => {
+        target.splice(0, target.length, ...order.map((n) => target[n - 1]))
+      })
+    } else if (operation === 'replace_text') {
+      const resolved = resolveWhich(params.which ?? 'last', slideCount())
+      if (!slides.length || !resolved) throw new Error(`Слайд не найден — в презентации ${slides.length} слайдов`)
+      const target = slides[resolved.kind === 'first' ? 0 : resolved.kind === 'last' ? slides.length - 1 : resolved.index]
+      const patch = {}
+      if (params.new_title && params.new_title.trim()) patch.title = params.new_title.trim()
+      if (Array.isArray(params.new_text) && params.new_text.length) patch.bullets = params.new_text.map(String)
+      slides[resolved.kind === 'first' ? 0 : resolved.kind === 'last' ? slides.length - 1 : resolved.index] = { ...target, ...patch }
       changed.slides = slides
-      changed.slides_count = Math.max(slides.length, 1)
     } else if (operation === 'rename_presentation') {
       changed.title = params.new_title.trim().slice(0, 200)
     } else if (operation === 'apply_template') {

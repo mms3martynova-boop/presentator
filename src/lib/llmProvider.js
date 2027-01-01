@@ -4,6 +4,7 @@
 // пользователя и схема операций: сами презентации не покидают браузер.
 
 import { templateCalls } from './templateInterpreter.js'
+import { OPERATIONS, OPERATION_NAMES } from './presentationOperations.js'
 
 const env = import.meta.env || {}
 
@@ -14,30 +15,7 @@ const REQUEST_TIMEOUT_MS = 10000
 const PROBE_TIMEOUT_MS = 3000
 const PROBE_TTL_MS = 30000
 
-export const OPERATIONS = [
-  {
-    name: 'add_empty_slide',
-    description: 'Добавить пустой слайд',
-    params: { position: '"end" — в конец или "start" — в начало' },
-  },
-  {
-    name: 'delete_slide',
-    description: 'Удалить первый или последний слайд',
-    params: { which: '"first" — первый или "last" — последний' },
-  },
-  {
-    name: 'rename_presentation',
-    description: 'Переименовать презентацию',
-    params: { new_title: 'новое название, строка' },
-  },
-  {
-    name: 'apply_template',
-    description: 'Применить корпоративный шаблон по названию',
-    params: { template_name: 'название шаблона, строка' },
-  },
-]
-
-const OPERATION_NAMES = new Set(OPERATIONS.map((op) => op.name))
+export { OPERATIONS }
 
 const SYSTEM_PROMPT = [
   'Ты — интерпретатор команд для редактирования презентаций.',
@@ -47,7 +25,8 @@ const SYSTEM_PROMPT = [
     const params = Object.entries(op.params).map(([key, desc]) => `${key} (${desc})`).join(', ')
     return `- ${op.name} — ${op.description}; параметры: ${params}`
   }),
-  'Других операций нет: если команда не соответствует ни одной — верни пустой список вызовов.',
+  'Других операций нет: если команда не соответствует ни одной — верни {"calls": []}.',
+  'Номера слайдов считаются с 1. Например, «переставь слайд 3 вперёд» — move_slide from=3 to=2.',
   'Ответь строго одним валидным JSON-объектом без пояснений и без markdown, в формате:',
   '{"calls": [{"operation": "<имя операции>", "params": { ... }}]}',
 ].join('\n')
@@ -110,6 +89,15 @@ function extractJson(text) {
   }
 }
 
+function isBlankString(value) {
+  return typeof value !== 'string' || !value.trim()
+}
+
+function hasSlideNumber(params, key) {
+  const n = Number(params[key])
+  return Number.isInteger(n) && n >= 1
+}
+
 function validateCalls(raw) {
   if (!raw || typeof raw !== 'object' || !Array.isArray(raw.calls)) {
     throw new CommandError('Не понял команду: модель вернула не список вызовов')
@@ -123,21 +111,39 @@ function validateCalls(raw) {
       dropped.push(`операция «${String(name)}» не входит в список допустимых`)
       continue
     }
-    if (name === 'add_empty_slide' && params.position !== 'start' && params.position !== 'end') {
-      dropped.push('add_empty_slide: position должен быть "start" или "end"')
+    if (name === 'move_slide' && !(hasSlideNumber(params, 'from') && hasSlideNumber(params, 'to'))) {
+      dropped.push('move_slide: from и to должны быть номерами слайдов (с 1)')
       continue
     }
-    if (name === 'delete_slide' && params.which !== 'first' && params.which !== 'last') {
-      dropped.push('delete_slide: which должен быть "first" или "last"')
-      continue
+    if (name === 'reorder_slides') {
+      const order = params.order
+      const valid = Array.isArray(order) && order.length > 0
+        && order.every((n) => Number.isInteger(Number(n)) && Number(n) >= 1)
+        && new Set(order.map(Number)).size === order.length
+      if (!valid) {
+        dropped.push('reorder_slides: order должен быть списком неповторяющихся номеров слайдов')
+        continue
+      }
+      params.order = order.map(Number)
     }
-    if (name === 'rename_presentation' && !(typeof params.new_title === 'string' && params.new_title.trim())) {
+    if (name === 'rename_presentation' && isBlankString(params.new_title)) {
       dropped.push('rename_presentation: пустое новое название')
       continue
     }
-    if (name === 'apply_template' && !(typeof params.template_name === 'string' && params.template_name.trim())) {
+    if (name === 'apply_template' && isBlankString(params.template_name)) {
       dropped.push('apply_template: пустое название шаблона')
       continue
+    }
+    if (name === 'replace_text') {
+      if (!isBlankString(params.which) && params.which !== undefined
+        && params.which !== 'first' && params.which !== 'last' && !hasSlideNumber(params, 'which')) {
+        dropped.push('replace_text: which должен быть "first", "last" или номером слайда')
+        continue
+      }
+      if (isBlankString(params.new_title) && isBlankString(params.new_text)) {
+        dropped.push('replace_text: нужен new_title или new_text (или оба)')
+        continue
+      }
     }
     calls.push({ operation: name, params })
   }
