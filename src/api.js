@@ -6,6 +6,7 @@ import { saveBlob } from './lib/saveBlob.js'
 import { getVersionTheme, getTemplate } from './templatesApi.js'
 import { parseTemplateFile } from './lib/pptxTemplate.js'
 import { downloadBrandAsset, getBrandProfile, getBrandProfileForTemplate } from './brandProfilesApi.js'
+import { isMockApi, mockApi } from './lib/mockApi.js'
 
 export class ApiError extends Error {
   constructor(message, status) {
@@ -21,12 +22,14 @@ function formatError(err) {
 }
 
 export async function getSession() {
+  if (isMockApi) return { session: { user: { id: 'mock-user', user_metadata: { name: 'Preview User' } } } }
   if (!supabase) return { session: null }
   const { data: { session } } = await supabase.auth.getSession()
   return session
 }
 
 export async function signIn(email, password) {
+  if (isMockApi) return { user: { id: 'mock-user', email, user_metadata: { name: 'Preview User' } } }
   if (!supabase) throw new ApiError('Supabase не настроен: задайте VITE_SUPABASE_URL и VITE_SUPABASE_ANON_KEY в .env', 500)
   const { data, error } = await supabase.auth.signInWithPassword({ email, password })
   if (error) throw new ApiError(error.message, 401)
@@ -34,6 +37,7 @@ export async function signIn(email, password) {
 }
 
 export async function signUp(email, password, name) {
+  if (isMockApi) return { user: { id: 'mock-user', email, user_metadata: { name } } }
   if (!supabase) throw new ApiError('Supabase не настроен: задайте VITE_SUPABASE_URL и VITE_SUPABASE_ANON_KEY в .env', 500)
   const { data, error } = await supabase.auth.signUp({
     email,
@@ -45,10 +49,12 @@ export async function signUp(email, password, name) {
 }
 
 export async function signOut() {
+  if (isMockApi) return
   if (supabase) await supabase.auth.signOut()
 }
 
 export async function getCurrentUser() {
+  if (isMockApi) return { id: 'mock-user', name: 'Preview User' }
   if (!supabase) return null
   const { data: { user } } = await supabase.auth.getUser()
   if (!user) return null
@@ -57,6 +63,7 @@ export async function getCurrentUser() {
 
 export const api = {
   async listTasks() {
+    if (isMockApi) return mockApi.listTasks()
     const { data, error } = await supabase
       .from('tasks')
       .select('*')
@@ -67,6 +74,7 @@ export const api = {
   },
 
   async getTask(id) {
+    if (isMockApi) return mockApi.getTask(id)
     const { data, error } = await supabase
       .from('tasks')
       .select('*')
@@ -78,6 +86,7 @@ export const api = {
   },
 
   async createTask(body) {
+    if (isMockApi) return mockApi.createTask(body)
     console.info('[Presentator] Создание презентации', {
       template_id: body.template_id,
       template_version_id: body.template_version_id,
@@ -109,6 +118,7 @@ export const api = {
   },
 
   async deleteTask(taskId, pptxKey, pdfKey) {
+    if (isMockApi) return mockApi.deleteTask(taskId, pptxKey, pdfKey)
     const paths = [pptxKey, pdfKey].filter(Boolean)
     if (paths.length) {
       await supabase.storage.from('presentations').remove(paths)
@@ -118,6 +128,7 @@ export const api = {
   },
 
   async rebuildTask(taskId, changes) {
+    if (isMockApi) return mockApi.rebuildTask(taskId, changes)
     const parent = await this.getTask(taskId)
     const newRequest = { ...parent.request, ...changes }
     const title = changes.title || parent.title
@@ -149,6 +160,7 @@ export const api = {
     return task
   },
   async saveTaskOutline(taskId, outline) {
+    if (isMockApi) return mockApi.saveTaskOutline(taskId, outline)
     const { error } = await supabase
       .from('tasks')
       .update({ outline })
@@ -328,16 +340,19 @@ async function downloadBlob(key, filename) {
 }
 
 export async function downloadResult(taskId, taskPptxKey, title) {
+  if (isMockApi) throw new ApiError('Файлы недоступны в mock-режиме', 404)
   const safeName = title.replace(/[\\/:*?"<>|]/g, '_')
   await downloadBlob(taskPptxKey, `${safeName}.pptx`)
 }
 
 export async function downloadPdfResult(taskPdfKey, title) {
+  if (isMockApi) throw new ApiError('Файлы недоступны в mock-режиме', 404)
   const safeName = title.replace(/[\\/:*?"<>|]/g, '_')
   await downloadBlob(taskPdfKey, `${safeName}.pdf`)
 }
 
 export async function getPreviewBlob(storageKey) {
+  if (isMockApi) throw new ApiError('Предпросмотр недоступен в mock-режиме', 404)
   const { data, error } = await supabase.storage
     .from('presentations')
     .download(storageKey)
