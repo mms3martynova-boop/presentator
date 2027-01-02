@@ -21,6 +21,75 @@
     { "name": "Служебное", "description": "Проверка работоспособности сервиса." }
   ],
   "paths": {
+    "/api/templates": {
+      "get": {
+        "tags": ["Preview API"],
+        "summary": "Список доступных шаблонов",
+        "operationId": "list_preview_templates",
+        "responses": {
+          "200": {
+            "description": "Список шаблонов",
+            "content": { "application/json": { "schema": { "type": "array", "items": { "$ref": "#/components/schemas/PreviewTemplate" } } } }
+          }
+        }
+      }
+    },
+    "/api/templates/{template_id}": {
+      "get": {
+        "tags": ["Preview API"],
+        "summary": "Получить шаблон",
+        "operationId": "read_preview_template",
+        "parameters": [{ "$ref": "#/components/parameters/PreviewTemplateId" }],
+        "responses": {
+          "200": { "description": "Шаблон", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/PreviewTemplate" } } } },
+          "404": { "description": "Шаблон не найден", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorOut" } } } }
+        }
+      }
+    },
+    "/api/presentations": {
+      "get": {
+        "tags": ["Preview API"],
+        "summary": "Список презентаций",
+        "operationId": "list_preview_presentations",
+        "responses": {
+          "200": { "description": "Список презентаций", "content": { "application/json": { "schema": { "type": "array", "items": { "$ref": "#/components/schemas/PreviewPresentation" } } } } }
+        }
+      },
+      "post": {
+        "tags": ["Preview API"],
+        "summary": "Создать презентацию",
+        "operationId": "create_preview_presentation",
+        "requestBody": { "required": true, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/PreviewPresentationCreate" } } } },
+        "responses": {
+          "201": { "description": "Презентация поставлена в генерацию", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/PreviewPresentation" } } } },
+          "422": { "description": "Ошибка валидации", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorOut" } } } }
+        }
+      }
+    },
+    "/api/presentations/{presentation_id}/status": {
+      "get": {
+        "tags": ["Preview API"],
+        "summary": "Получить статус генерации",
+        "operationId": "preview_presentation_status",
+        "parameters": [{ "$ref": "#/components/parameters/PreviewPresentationId" }],
+        "responses": {
+          "200": { "description": "Статус презентации", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/PreviewPresentationStatus" } } } },
+          "404": { "description": "Презентация не найдена", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorOut" } } } }
+        }
+      }
+    },
+    "/api/presentations/{presentation_id}/qa": {
+      "get": {
+        "tags": ["Preview API"],
+        "summary": "Получить результат QA-проверки",
+        "operationId": "preview_presentation_qa",
+        "parameters": [{ "$ref": "#/components/parameters/PreviewPresentationId" }],
+        "responses": {
+          "200": { "description": "Отчёт QA", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/PreviewQaReport" } } } },
+          "404": { "description": "Презентация не найдена", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorOut" } } } }
+        }
+      }
+    },
     "/health": {
       "get": {
         "tags": ["Служебное"],
@@ -343,9 +412,59 @@
     "parameters": {
       "TaskId": { "name": "task_id", "in": "path", "required": true, "description": "Идентификатор задачи", "schema": { "type": "string" } },
       "TemplateId": { "name": "template_id", "in": "path", "required": true, "description": "Идентификатор шаблона", "schema": { "type": "integer" } },
-      "VersionId": { "name": "version_id", "in": "path", "required": true, "description": "Идентификатор версии", "schema": { "type": "integer" } }
+      "VersionId": { "name": "version_id", "in": "path", "required": true, "description": "Идентификатор версии", "schema": { "type": "integer" } },
+      "PreviewTemplateId": { "name": "template_id", "in": "path", "required": true, "description": "Идентификатор шаблона", "schema": { "type": "string" } },
+      "PreviewPresentationId": { "name": "presentation_id", "in": "path", "required": true, "description": "Идентификатор презентации", "schema": { "type": "string" } }
     },
     "schemas": {
+      "PreviewTemplate": {
+        "type": "object",
+        "required": ["id", "name", "description", "brand", "current"],
+        "properties": {
+          "id": { "type": "string" },
+          "name": { "type": "string" },
+          "description": { "type": "string" },
+          "brand": { "type": "string" },
+          "current": { "type": "object", "properties": { "id": { "type": "string" }, "version_number": { "type": "integer" }, "theme": { "type": "object", "additionalProperties": true } } }
+        }
+      },
+      "PreviewPresentationCreate": {
+        "type": "object",
+        "properties": {
+          "title": { "type": "string", "default": "Новая презентация", "maxLength": 200 },
+          "text": { "type": ["string", "null"], "maxLength": 50000 },
+          "description": { "type": ["string", "null"], "maxLength": 50000 },
+          "template_id": { "type": "string", "default": "rosvodokanal" },
+          "want_pdf": { "type": "boolean", "default": false }
+        }
+      },
+      "PreviewPresentation": {
+        "type": "object",
+        "required": ["id", "title", "status", "progress", "template_id", "outline", "created_at", "updated_at", "has_pptx", "has_pdf"],
+        "properties": {
+          "id": { "type": "string" },
+          "title": { "type": "string" },
+          "text": { "type": "string" },
+          "template_id": { "type": "string" },
+          "status": { "type": "string", "enum": ["queued", "rendering", "done"] },
+          "progress": { "type": "integer", "minimum": 0, "maximum": 100 },
+          "outline": { "type": "array", "items": { "type": "object", "additionalProperties": true } },
+          "created_at": { "type": "string", "format": "date-time" },
+          "updated_at": { "type": "string", "format": "date-time" },
+          "has_pptx": { "type": "boolean" },
+          "has_pdf": { "type": "boolean" }
+        }
+      },
+      "PreviewPresentationStatus": {
+        "type": "object",
+        "required": ["id", "status", "progress", "updated_at"],
+        "properties": { "id": { "type": "string" }, "status": { "type": "string", "enum": ["queued", "rendering", "done"] }, "progress": { "type": "integer" }, "updated_at": { "type": "string", "format": "date-time" } }
+      },
+      "PreviewQaReport": {
+        "type": "object",
+        "required": ["presentation_id", "status", "issues", "checked_slides"],
+        "properties": { "presentation_id": { "type": "string" }, "status": { "type": "string", "enum": ["passed", "failed"] }, "issues": { "type": "array", "items": { "type": "object", "additionalProperties": true } }, "checked_slides": { "type": "integer" } }
+      },
       "TableData": { "type": "object", "required": ["headers"], "properties": { "headers": { "type": "array", "minItems": 1, "maxItems": 12, "items": { "type": "string" } }, "rows": { "type": "array", "maxItems": 50, "items": { "type": "array", "items": { "type": "string" } }, "default": [] } } },
       "ChartSeries": { "type": "object", "required": ["name", "values"], "properties": { "name": { "type": "string", "minLength": 1, "maxLength": 100 }, "values": { "type": "array", "minItems": 1, "maxItems": 50, "items": { "type": "number" } } } },
       "ChartData": { "type": "object", "required": ["categories", "series"], "properties": { "kind": { "anyOf": [{ "type": "string", "enum": ["column", "line", "pie"] }, { "type": "null" }], "default": null }, "categories": { "type": "array", "minItems": 1, "maxItems": 50, "items": { "type": "string" } }, "series": { "type": "array", "minItems": 1, "maxItems": 6, "items": { "$ref": "#/components/schemas/ChartSeries" } } } },
