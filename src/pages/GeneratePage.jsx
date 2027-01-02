@@ -5,6 +5,7 @@ import ThemePicker from '../components/ThemePicker.jsx'
 import AiCommandPanel from '../components/AiCommandPanel.jsx'
 import { analyzeRequest, recommend, VIZ_LABELS } from '../lib/advisor.js'
 import { splitText } from '../lib/content.js'
+import { validateBullets } from '../lib/bullets.js'
 import { deckSlideToSpec, parseDeckSlides, validateDeckSlides } from '../lib/deckGenerator.js'
 
 const FAST_MODE_MAX_SLIDES = 5
@@ -100,6 +101,10 @@ function validateSlides(slides) {
     if (slide.chart !== undefined) {
       const chartError = validateChart(slideNumber, slide.chart)
       if (chartError) return chartError
+    }
+    if (slide.bullets !== undefined && slide.bullets !== null) {
+      const bulletsError = validateBullets(slideNumber, slide.bullets)
+      if (bulletsError) return bulletsError
     }
     if (slide.type === 'chart' && slide.chart === undefined) {
       return `Слайд ${slideNumber}: для type "chart" нужно передать поле chart`

@@ -910,6 +910,27 @@ h2 {
   line-height: 1.6;
 }
 
+/* Вложенные уровни списков: маркеры •, –, · */
+.outline-bullets .bullet-lv1,
+.outline-bullets .bullet-lv2,
+.preview-bullets .bullet-lv1,
+.preview-bullets .bullet-lv2 {
+  list-style: none;
+  margin-left: 18px;
+}
+
+.outline-bullets .bullet-lv1::before,
+.preview-bullets .bullet-lv1::before {
+  content: '–';
+  margin-right: 6px;
+}
+
+.outline-bullets .bullet-lv2::before,
+.preview-bullets .bullet-lv2::before {
+  content: '·';
+  margin-right: 6px;
+}
+
 .outline-table-wrap {
   overflow-x: auto;
   margin-top: 8px;

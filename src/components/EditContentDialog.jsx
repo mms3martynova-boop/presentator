@@ -1,14 +1,14 @@
 import { useEffect, useState } from 'react'
 import { api } from '../api.js'
-import { useAuth } from '../AuthContext.jsx'
 import { SLIDE_TYPE_LABELS, formatDate, getSlideComments } from '../labels.js'
+import { bulletsToEditableText, parseEditableBullets } from '../lib/bullets.js'
 
 function toEditable(slide) {
   const editable = {
     original: slide,
     type: slide.type,
     title: slide.title ?? '',
-    bullets: (slide.bullets ?? []).join('\n'),
+    bullets: bulletsToEditableText(slide.bullets ?? []),
     comments: getSlideComments(slide),
     newComment: '',
   }
@@ -53,7 +53,7 @@ function toRequestSlide(editable) {
     ...editable.original,
     type: editable.type,
     title: editable.title.trim() || 'Без названия',
-    bullets: toLines(editable.bullets),
+    bullets: parseEditableBullets(editable.bullets),
   }
   if (editable.table) {
     slide.table = {
@@ -88,7 +88,6 @@ function toRequestSlide(editable) {
 }
 
 export default function EditContentDialog({ task, onClose, onRebuilt }) {
-  const { user } = useAuth()
   const [slides, setSlides] = useState(() => (task.outline || []).map(toEditable))
   const [dirty, setDirty] = useState(false)
   const [error, setError] = useState('')
@@ -218,7 +217,7 @@ export default function EditContentDialog({ task, onClose, onRebuilt }) {
 
                 {(!slide.table && !slide.chart && !slide.comparison) && (
                   <label className="field">
-                    <span className="label">Пункты (один в строке)</span>
+                    <span className="label">Пункты (один в строке; отступ 2 пробела — вложенный пункт)</span>
                     <textarea
                       className="input"
                       rows={Math.max(3, slide.bullets.split('\n').length)}

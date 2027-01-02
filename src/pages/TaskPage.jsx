@@ -10,6 +10,7 @@ import { useAuth } from '../AuthContext.jsx'
 import { listTemplates } from '../templatesApi.js'
 import { getAppliedTemplateName } from '../lib/templateNames.js'
 import { formatDate, isActiveStatus, SLIDE_TYPE_LABELS, getSlideComments } from '../labels.js'
+import BulletList from '../components/BulletList.jsx'
 
 export default function TaskPage() {
   const { taskId } = useParams()
@@ -46,6 +47,18 @@ export default function TaskPage() {
     const timer = setInterval(load, 2000)
     return () => clearInterval(timer)
   }, [task, load])
+
+  useEffect(() => {
+    let cancelled = false
+    listTemplates()
+      .then((data) => {
+        if (!cancelled) setTemplates(data)
+      })
+      .catch(() => {})
+    return () => {
+      cancelled = true
+    }
+  }, [])
 
   const openRebuild = () => {
     setRebuilding(true)
@@ -255,9 +268,7 @@ export default function TaskPage() {
                 )}
                 {slide.reasoning && <p className="muted small">{slide.reasoning}</p>}
                 {slide.bullets && slide.bullets.length > 0 && (
-                  <ul className="outline-bullets">
-                    {slide.bullets.map((b, i) => <li key={i}>{b}</li>)}
-                  </ul>
+                  <BulletList items={slide.bullets} className="outline-bullets" />
                 )}
                 {slide.table && (
                   <div className="outline-table-wrap">

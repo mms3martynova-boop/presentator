@@ -1,4 +1,5 @@
 import { jsPDF } from 'jspdf'
+import { flattenBullets } from './bullets.js'
 
 function hexToRgb(hex) {
   return [0, 2, 4].map((offset) => parseInt(hex.slice(offset, offset + 2), 16))
@@ -160,26 +161,28 @@ function addPageNumber(doc, number, theme) {
 
 function drawTextSlide(doc, spec, theme, yStart) {
   const c = theme.colors
-  const items = spec.bullets || []
-  if (items.length === 0) return
+  const flat = flattenBullets(spec.bullets)
+  if (flat.length === 0) return
 
-  const totalLen = items.reduce((sum, item) => sum + item.length, 0)
+  const totalLen = flat.reduce((sum, item) => sum + item.text.length, 0)
   let fontSize = 20
   if (totalLen > 900) fontSize = 12
   else if (totalLen > 600) fontSize = 14
   else if (totalLen > 400) fontSize = 16
   else if (totalLen > 250) fontSize = 18
 
+  const MARKERS = ['\u2022', '\u2013', '\u00B7']
   doc.setFont(theme.font, 'normal')
-  doc.setFontSize(fontSize)
-  setText(doc, c.text)
 
   const maxW = SLIDE_W - 2 * MARGIN - 8
   let y = yStart
-  for (const item of items) {
-    doc.text(spec.iconBullets?.[items.indexOf(item)] || '\u2022', MARGIN, y)
-    const wrapped = doc.splitTextToSize(item, maxW)
-    doc.text(wrapped, MARGIN + 8, y)
+  for (const item of flat) {
+    const indent = MARGIN + item.level * 6
+    doc.setFontSize(Math.max(fontSize - item.level * 2, 10))
+    setText(doc, c.text)
+    doc.text(MARKERS[item.level] || MARKERS[2], indent, y)
+    const wrapped = doc.splitTextToSize(item.text, maxW - item.level * 6)
+    doc.text(wrapped, indent + 8, y)
     y += wrapped.length * (fontSize * 0.5 + 4) + 4
     if (y > SLIDE_H - MARGIN) break
   }

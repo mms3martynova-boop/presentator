@@ -37,7 +37,13 @@ export function validateBullets(slideNumber, items, path = 'bullets', parentLeve
   }
   for (const [i, item] of items.entries()) {
     const label = `${path}[${i}]`
-    if (typeof item === 'string') continue
+    const stringLevel = parentLevel + 1
+    if (typeof item === 'string') {
+      if (stringLevel > 3) {
+        return `Слайд ${slideNumber}: ${label} — вложенность глубже трёх уровней не поддерживается`
+      }
+      continue
+    }
     if (!item || typeof item !== 'object' || Array.isArray(item)) {
       return `Слайд ${slideNumber}: ${label} должен быть строкой или объектом { text, level, children }`
     }

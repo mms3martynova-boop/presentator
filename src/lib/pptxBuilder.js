@@ -449,7 +449,7 @@ function textSlide(slide, spec, theme, body) {
       fontFace: theme.font,
       lineSpacingMultiple: 1.3,
       breakLine: true,
-      indent: item.level,
+      indentLevel: item.level,
     },
   }))
   const contentY = body?.y ?? theme.layout.contentY
