@@ -45,6 +45,7 @@ const SLIDE_TYPE_BY_VIZ = {
   pie_chart: 'chart',
   comparison: 'comparison',
   image: 'image',
+  bullets: 'bullets',
   closing: 'closing',
 }
 
