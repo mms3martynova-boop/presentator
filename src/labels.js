@@ -10,6 +10,7 @@ export const SLIDE_TYPE_LABELS = {
   table: 'Таблица',
   chart: 'Диаграмма',
   comparison: 'Сравнение',
+  bullets: 'Список',
   image: 'Изображение',
 }
 
