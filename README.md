@@ -250,6 +250,19 @@
 
 ---
 
+## Запуск локально
+
+Для запуска FastAPI с теми же адресами, что и в preview:
+
+```bash
+python3 -m venv .venv
+. .venv/bin/activate
+python -m pip install fastapi uvicorn sqlalchemy pydantic-settings python-multipart python-pptx openpyxl numpy httpx
+PYTHONPATH=backend uvicorn app.main:app --host 0.0.0.0 --port 8000
+```
+
+Документация будет доступна по `/api/docs`, `/api/redoc`, а спецификация — по `/api/openapi.json`. Если порт или адрес API отличаются, задайте `API_BASE_URL` и используйте соответствующий порт. Для preview mock-режима можно включить `MOCK_API=true`; моки хранят данные только в памяти процесса.
+
 ## 11. Локальная LLM (Ollama)
 
 Блок «Создать с помощью ИИ» умеет интерпретировать команды через локальную
