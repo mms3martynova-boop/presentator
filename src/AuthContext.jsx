@@ -1,5 +1,6 @@
 import { createContext, useContext, useEffect, useState } from 'react'
 import { supabase } from './lib/supabase.js'
+import { isMockApi } from './lib/mockApi.js'
 
 const AuthContext = createContext(null)
 
@@ -8,6 +9,11 @@ export function AuthProvider({ children }) {
   const [loading, setLoading] = useState(true)
 
   useEffect(() => {
+    if (isMockApi) {
+      setUser({ id: 'mock-user', name: 'Preview User' })
+      setLoading(false)
+      return
+    }
     if (!supabase) {
       setLoading(false)
       return
