@@ -228,23 +228,56 @@ def _content_box(prs: Presentation) -> tuple[Emu, Emu, Emu, Emu]:
     return int(width * 0.07), int(height * 0.26), int(width * 0.86), int(height * 0.64)
 
 
-def _bullet_font_size(items: list[str]) -> int | None:
-    total = sum(len(item) for item in items)
+def _bullet_font_size(items) -> int | None:
+    total = sum(len(item) if isinstance(item, str) else len(str(item.get("text", ""))) for item in items)
     for limit, size in ((900, 14), (600, 16), (400, 18), (250, 20)):
         if total > limit:
             return size
     return None
 
 
+def _flatten_bullets(items: list) -> list[tuple[str, int]]:
+    """Схлопывает вложенные bullets в пары (текст, level 0..2).
+
+    Строка — уровень 0; объект { text, level: 1..3, children } — уровень
+    level-1, дети — на уровень глубже (не глубже 2).
+    """
+    flat: list[tuple[str, int]] = []
+
+    def walk(entries, default_level: int) -> None:
+        for item in entries:
+            if isinstance(item, str):
+                flat.append((item, min(default_level, 2)))
+                continue
+            if not isinstance(item, dict):
+                continue
+            level = item.get("level")
+            level0 = (
+                min(2, max(0, int(level) - 1))
+                if level is not None
+                else min(default_level, 2)
+            )
+            text = item.get("text")
+            if isinstance(text, str) and text.strip():
+                flat.append((text, level0))
+            children = item.get("children")
+            if isinstance(children, list):
+                walk(children, level0 + 1)
+
+    walk(items, 0)
+    return flat
+
+
 def _fill_paragraphs(
-    text_frame, items: list[str], prefix: str = "", size: int | None = None
+    text_frame, items: list, prefix: str = "", size: int | None = None
 ) -> None:
     text_frame.word_wrap = True
-    for index, item in enumerate(items):
+    for index, (text, level) in enumerate(_flatten_bullets(items)):
         paragraph = (
             text_frame.paragraphs[0] if index == 0 else text_frame.add_paragraph()
         )
-        paragraph.text = f"{prefix}{item}"
+        paragraph.text = f"{prefix}{'  ' * level}{text}" if prefix else text
+        paragraph.level = level
         paragraph.font.size = Pt(size) if size else None
 
 
