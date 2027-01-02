@@ -1,6 +1,7 @@
 import { supabase } from './lib/supabase.js'
 import { parseTemplateFile } from './lib/pptxTemplate.js'
 import { saveBlob } from './lib/saveBlob.js'
+import { isMockApi, mockApi } from './lib/mockApi.js'
 
 const BUCKET = 'corporate-templates'
 const PPTX_TYPE = 'application/vnd.openxmlformats-officedocument.presentationml.presentation'
@@ -50,6 +51,7 @@ async function uploadVersion(templateId, versionNumber, file, theme, changeNote)
 }
 
 export async function listTemplates() {
+  if (isMockApi) return mockApi.listTemplates()
   const { data, error } = await supabase
     .from('templates')
     .select(TEMPLATE_QUERY)
@@ -62,6 +64,12 @@ export async function listTemplates() {
 }
 
 export async function getTemplate(templateId) {
+  if (isMockApi) {
+    const templates = await mockApi.listTemplates()
+    const template = templates.find((item) => item.id === templateId)
+    if (!template) throw new Error('Шаблон не найден')
+    return template
+  }
   const { data, error } = await supabase
     .from('templates')
     .select(TEMPLATE_QUERY)
