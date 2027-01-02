@@ -27,6 +27,8 @@ const NUMBER_HINT = /^\s*[-+]?\d[\d\s.,]*\s*(%|тыс|млн|млрд|k|m|b|ру
 
 const BULLET_PAIR = /^\s*(.+?)\s*[:–—]\s*(.+?)\s*$/
 
+import { bulletTexts } from './bullets.js'
+
 // ─── Маппинги ────────────────────────────────────────────────────────────
 
 const CHART_VISUALIZATION = { bar: 'column_chart', column: 'column_chart', line: 'line_chart', pie: 'pie_chart' }
@@ -143,7 +145,8 @@ function isShare(chart, title) {
   return Math.abs(total - 100) <= 1 || SHARE_HINT.test(title)
 }
 
-function numericPairs(bullets) {
+function numericPairs(items) {
+  const bullets = bulletTexts(items)
   if (bullets.length < 3) return null
   const pairs = []
   for (const bullet of bullets) {
@@ -162,19 +165,19 @@ function hasTrendSignal(slide, ctx) {
 
 function hasComparisonSignal(slide) {
   if (COMPARISON_HINT.test(slide.title)) return true
-  if (slide.bullets && slide.bullets.some((b) => COMPARISON_HINT.test(b))) return true
-  return false
+  const bullets = bulletTexts(slide.bullets)
+  return bullets.length > 0 && bullets.some((b) => COMPARISON_HINT.test(b))
 }
 
 function hasProcessSignal(slide) {
   if (PROCESS_HINT.test(slide.title)) return true
-  const numbered = (slide.bullets || []).filter((b) => /^\d+[.)]\s/.test(b))
+  const numbered = bulletTexts(slide.bullets).filter((b) => /^\d+[.)]\s/.test(b))
   return numbered.length >= 3
 }
 
 function isQuote(slide) {
   if (QUOTE_HINT.test(slide.title)) return true
-  const bullets = slide.bullets || []
+  const bullets = bulletTexts(slide.bullets)
   if (bullets.length === 1 && QUOTE_HINT.test(bullets[0])) return true
   return false
 }
@@ -241,7 +244,7 @@ export function recommend(slide, ctx) {
   const pairs = numericPairs(slide.bullets || [])
 
   // 7. Сигналы сравнения в тексте
-  if (hasComparisonSignal(slide) && (slide.bullets || []).length >= 2 && !pairs) {
+  if (hasComparisonSignal(slide) && bulletTexts(slide.bullets).length >= 2 && !pairs) {
     return build('comparison', 'Текст содержит противопоставление — разделён на две колонки.', 0.6)
   }
 
@@ -261,7 +264,7 @@ export function recommend(slide, ctx) {
   }
 
   // 11. Длинный текст, мало маркеров → текст
-  const bullets = slide.bullets || []
+  const bullets = bulletTexts(slide.bullets)
   if (bullets.length <= 2) {
     return build('text', 'Мало данных для графика или таблицы — текстовый блок.', 0.5)
   }
@@ -320,7 +323,7 @@ export function resolve(slide, ctx, index = 0) {
   }
 
   if (!slide.type && rec.visualization === 'comparison' && !slide.comparison) {
-    const items = slide.bullets || []
+    const items = bulletTexts(slide.bullets)
     const mid = Math.ceil(items.length / 2)
     resolved.comparison = {
       left_title: 'Вариант A',

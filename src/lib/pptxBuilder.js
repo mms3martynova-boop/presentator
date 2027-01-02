@@ -1,4 +1,5 @@
 import pptxgen from 'pptxgenjs'
+import { flattenBullets } from './bullets.js'
 
 const BASE_HEIGHT = 7.5
 
@@ -436,12 +437,20 @@ function addSlide(pres, spec, theme, visualAdvisor = false, pageNumber = 1, head
 
 function textSlide(slide, spec, theme, body) {
   const c = theme.colors
-  const items = spec.bullets || []
+  const items = flattenBullets(spec.bullets)
   if (items.length === 0) return
-  const size = bulletFontSize(items)
+  const size = bulletFontSize(items.map((item) => item.text))
   const rows = items.map((item, index) => ({
-    text: item,
-    options: { bullet: spec.iconBullets ? { code: spec.iconBullets[index].charCodeAt(0) } : { code: 2022 }, fontSize: size, color: c.text, fontFace: theme.font, lineSpacingMultiple: 1.3, breakLine: true },
+    text: item.text,
+    options: {
+      bullet: spec.iconBullets && item.level === 0 ? { code: spec.iconBullets[index].charCodeAt(0) } : { code: item.level === 0 ? 2022 : item.level === 1 ? 8211 : 183 },
+      fontSize: item.level === 0 ? size : Math.max(size - 2 * item.level, 10),
+      color: c.text,
+      fontFace: theme.font,
+      lineSpacingMultiple: 1.3,
+      breakLine: true,
+      indent: item.level,
+    },
   }))
   const contentY = body?.y ?? theme.layout.contentY
   const contentH = body ? BASE_HEIGHT - contentY - 0.5 : 5.2

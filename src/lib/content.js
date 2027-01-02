@@ -1,4 +1,5 @@
 import { resolve, analyzeRequest } from './advisor.js'
+import { bulletTexts } from './bullets.js'
 
 export function splitText(text, maxSlides) {
   const blocks = []
@@ -15,7 +16,16 @@ export function splitText(text, maxSlides) {
     } else if (!current) {
       current = { title: line.slice(0, 200), bullets: [] }
     } else {
-      current.bullets.push(line.replace(/^[-*•]\s*/, '').slice(0, 500))
+      const text0 = line.replace(/^[-*•]\s*/, '').slice(0, 500)
+      // Отступ ≥ 2 пробелов (или таб) — дочерний пункт предыдущего
+      const indent = rawLine.match(/^[\t ]*/)[0].replace(/\t/g, '  ').length
+      if (indent >= 2 && current.bullets.length > 0) {
+        const parent = current.bullets[current.bullets.length - 1]
+        const level0 = parent && typeof parent === 'object' ? Math.min(parent.level, 1) : 0
+        current.bullets.push({ text: text0, level: level0 + 2 })
+      } else {
+        current.bullets.push(text0)
+      }
     }
   }
   if (current) blocks.push(current)
@@ -27,7 +37,7 @@ export function splitText(text, maxSlides) {
       const score = blocks[i].bullets.length + blocks[i + 1].bullets.length
       if (score < best) { best = score; idx = i }
     }
-    blocks[idx].bullets.push(blocks[idx + 1].title, ...blocks[idx + 1].bullets)
+    blocks[idx].bullets.push(blocks[idx + 1].title, ...bulletTexts(blocks[idx + 1].bullets))
     blocks.splice(idx + 1, 1)
   }
 
