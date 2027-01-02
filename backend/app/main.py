@@ -1,10 +1,11 @@
 import logging
-
+import json
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from pathlib import Path
 
 from app.config import settings
-from app.routers import api, mcp, templates
+from app.routers import api, mcp, mock_api, templates
 
 logging.basicConfig(
     level=logging.INFO, format="%(asctime)s %(levelname)s [%(name)s] %(message)s"
@@ -71,11 +72,30 @@ app = FastAPI(
         "ответ `200 OK` с готовой задачей."
     ),
     openapi_tags=TAGS_METADATA,
-    openapi_url="/api/v1/openapi.json",
-    docs_url="/api/v1/docs",
-    redoc_url="/api/v1/redoc",
-    swagger_ui_oauth2_redirect_url="/api/v1/docs/oauth2-redirect",
+    openapi_url="/api/openapi.json",
+    docs_url="/api/docs",
+    redoc_url="/api/redoc",
+    swagger_ui_oauth2_redirect_url="/api/docs/oauth2-redirect",
 )
+
+def _static_openapi():
+    if app.openapi_schema is not None:
+        return app.openapi_schema
+    spec_path = Path(__file__).resolve().parents[2] / "public" / "api" / "openapi.json"
+    if spec_path.exists():
+        app.openapi_schema = json.loads(spec_path.read_text(encoding="utf-8"))
+    else:
+        from fastapi.openapi.utils import get_openapi
+
+        app.openapi_schema = get_openapi(
+            title=app.title,
+            version=app.version,
+            description=app.description,
+            routes=app.routes,
+        )
+    return app.openapi_schema
+
+app.openapi = _static_openapi
 app.add_middleware(
     CORSMiddleware,
     allow_origins=settings.cors_origins,
@@ -85,7 +105,7 @@ app.add_middleware(
 app.include_router(api.router)
 app.include_router(templates.router)
 app.include_router(mcp.router)
-
+app.include_router(mock_api.router)
 
 @app.get(
     "/health",
