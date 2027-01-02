@@ -55,6 +55,7 @@ const VIZ_LABELS = {
   column_chart: 'Столбчатая диаграмма',
   pie_chart: 'Круговая диаграмма',
   comparison: 'Сравнение',
+  bullets: 'Список',
   image: 'Изображение',
   closing: 'Завершающий слайд',
 }
